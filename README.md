@@ -13,6 +13,8 @@ Nie ma kroku budowania, zmiennych środowiskowych ani bazy danych. Przy połącz
 
 Na iPhonie otwórz stronę w Safari, a potem Udostępnij → Do ekranu początkowego.
 
+Repozytorium działa też jako Cloudflare Worker z Gita: polecenie wdrożenia `npx wrangler deploy`, ustawienia są w `wrangler.jsonc`.
+
 ## Struktura
 
 | Plik | Rola |
