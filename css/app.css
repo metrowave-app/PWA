@@ -257,3 +257,6 @@ input::-webkit-search-cancel-button { display: none; }
 @media (max-width: 380px) { .mini-buttons { gap: 4px; } .mini-btn { width: 36px; height: 36px; } .connected button { width: 42px; } .player-in { padding-inline: 16px; } }
 @media (max-height: 620px) and (max-width: 839px) { .primary { height: 56px; margin: 8px 0 10px; } .player-controls { padding-top: 8px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; } }
+
+/* test: everything above, except the YouTube player host */
+body > *:not(#yt-host) { z-index: 5000; }
