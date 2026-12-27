@@ -135,7 +135,7 @@ async function resolve(song, opts = {}) {
     }
   }
   const viaSoundCloud = async () => {
-    const match = await deadline(findRecording(song, 'sc'), 7000).catch(() => null);
+    const match = await deadline(findRecording(song, 'sc'), 10000).catch(() => null);
     return match ? soundCloud.stream(match.id, opts).catch(() => null) : null;
   };
   if (song.src === 'yt') {

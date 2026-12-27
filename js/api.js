@@ -557,6 +557,8 @@ export const addons = {
 
 /* ================= Matching a recording in another catalogue ================= */
 const normalize = (s) => s.toLowerCase()
+  .replace(/\s*[(\[][^)\]]*\b(?:official|oficjaln\w*|prod\.?|video|audio|teledysk|klip|lyrics?|visuali[sz]er)\b[^)\]]*[)\]]/g, '')
+  .replace(/\s+(?:[|-]\s*)?(?:prod\.\s.*|official (?:music )?(?:video|audio))$/, '')
   .replace(/\s*[(\[](?:feat\.?|ft\.?|featuring)\s[^)\]]*[)\]]|\s+(?:feat\.?|ft\.?|featuring)\s.*$/i, '')
   .replace(/\((?:\d{4} )?remaster(?:ed)?(?: \d{4})?\)/i, '').replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const VARIANT = /\b(?:live|remix|acoustic|instrumental|karaoke|demo|sped up|slowed)\b/;
@@ -567,9 +569,11 @@ function similarity(a, b) {
   const x = grams(a), y = grams(b);
   return x.size + y.size ? (2 * [...x].filter((g) => y.has(g)).length) / (x.size + y.size) : 0;
 }
+/** "JWP/BC", "JWP BC" and "JWPBC Official" are the same artist. */
+const artistName = (s) => normalize(s).replace(/\s(?:official|oficjalny|music|records)(?=\s|$)/g, '').replace(/\s/g, '');
 export function matchScore(title, artist, duration, song, candidateTitle = song.title, candidateArtist = song.artists[0]?.name || '') {
   const a = normalize(title), b = normalize(candidateTitle);
-  const ts = similarity(a, b), as = similarity(normalize(artist), normalize(candidateArtist));
+  const ts = similarity(a, b), as = similarity(artistName(artist), artistName(candidateArtist));
   if (ts < 0.85 || as < 0.85 || (a !== b && (VARIANT.test(a) || VARIANT.test(b)))) return 0;
   const diff = duration && song.duration ? Math.abs(duration - song.duration) : null;
   if (diff > 10) return 0;
@@ -586,8 +590,11 @@ export async function findRecording(song, catalogue) {
   const key = catalogue + song.id;
   if (matches.has(key)) return matches.get(key);
   let best = null, top = 0;
-  for (const [title, artist] of readings(song)) {
-    const { items } = await (catalogue === 'sc' ? soundCloud : youTube).search(`${artist} ${title}`, 'SONG');
+  // Artist with title first; the title alone is a last try, still checked against the artist and duration.
+  const tries = readings(song).map(([title, artist]) => [title, artist, `${artist} ${title}`]);
+  if (tries.length) tries.push([tries[0][0], tries[0][1], tries[0][0]]);
+  for (const [title, artist, query] of tries) {
+    const { items } = await (catalogue === 'sc' ? soundCloud : youTube).search(query, 'SONG');
     for (const c of items) {
       if (c.unavailable || c.type !== 'song') continue;
       for (const [ct, ca] of readings(c)) {
