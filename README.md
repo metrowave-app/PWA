@@ -1,37 +1,37 @@
 # MetroWave PWA
 
-Wersja webowa [MetroWave](https://github.com/metrowave-app/metrowave) przeniesiona z Kotlin Multiplatform. Działa na iOS bez instalacji z AltStore i innych nieautoryzowanych źródeł.
+A web version of [MetroWave](https://github.com/metrowave-app/metrowave), ported from Kotlin Multiplatform. It runs on iOS without installing anything through AltStore or other unofficial sources.
 
-## Wdrożenie na Cloudflare Pages
+## Deploying to Cloudflare Pages
 
 1. Cloudflare Dashboard → Workers & Pages → Create → Pages → Upload assets.
-2. Wrzuć cały folder (razem z `_worker.js`) i opublikuj.
+2. Upload the whole folder (including `_worker.js`) and publish.
 
-Nie ma kroku budowania, zmiennych środowiskowych ani bazy danych. Przy połączeniu z GitHubem zostaw puste polecenie budowania, a katalog wyjściowy ustaw na `/`.
+There is no build step, no environment variables and no database. When connecting through GitHub, leave the build command empty and set the output directory to `/`.
 
-`_worker.js` jest wymagany: przeglądarka nie może sama pytać serwisów muzycznych. Zwykły hosting plików (np. GitHub Pages) pokaże interfejs, ale bez muzyki.
+`_worker.js` is required: the browser cannot query the music services on its own. Plain static hosting (such as GitHub Pages) will show the interface, but no music.
 
-Na iPhonie otwórz stronę w Safari, a potem Udostępnij → Do ekranu początkowego.
+On an iPhone, open the site in Safari, then tap Share → Add to Home Screen.
 
-Repozytorium działa też jako Cloudflare Worker z Gita: polecenie wdrożenia `npx wrangler deploy`, ustawienia są w `wrangler.jsonc`.
+The repository also works as a Cloudflare Worker deployed from Git: the deploy command is `npx wrangler deploy`, and the settings are in `wrangler.jsonc`.
 
-## Struktura
+## Structure
 
-| Plik | Rola |
+| File | Role |
 | :--- | :--- |
-| `_worker.js` | przekazywanie zapytań do SoundCloud, YouTube Music, Spotify i dodatków |
-| `js/api.js` | źródła muzyki, dopasowywanie nagrań, teksty |
-| `js/player.js` | odtwarzanie, kolejka, pobieranie, historia |
-| `js/nowplaying.js` | mini odtwarzacz, pełny odtwarzacz, kolejka, teksty |
-| `js/screens.js`, `js/settings.js` | ekrany i ustawienia |
-| `tools/export-assets.mjs` | eksport ikon, tłumaczeń i okładek z oryginalnego repo |
+| `_worker.js` | forwards requests to SoundCloud, YouTube Music, Spotify and add-ons |
+| `js/api.js` | music sources, track matching, lyrics |
+| `js/player.js` | playback, queue, downloads, history |
+| `js/nowplaying.js` | mini player, full player, queue, lyrics |
+| `js/screens.js`, `js/settings.js` | screens and settings |
+| `tools/export-assets.mjs` | exports icons, translations and covers from the original repo |
 
-Po zmianie plików podnieś `VERSION` w `sw.js`, inaczej zainstalowane aplikacje zostaną przy starej wersji.
+After changing files, bump `VERSION` in `sw.js`, otherwise installed apps will stay on the old version.
 
-## Hosting poza Cloudflare
+## Hosting outside Cloudflare
 
-Na GitHub Pages `_worker.js` nie działa. Wdróż to repozytorium na Cloudflare Pages, a w kopii na innej stronie wpisz adres tego wdrożenia w `js/config.js`. Domenę tej strony dopisz do listy `ORIGINS` w `_worker.js`.
+`_worker.js` does not run on GitHub Pages. Deploy this repository to Cloudflare Pages, then, in the copy hosted elsewhere, enter the address of that deployment in `js/config.js`. Add that site's domain to the `ORIGINS` list in `_worker.js`.
 
-## Licencja
+## License
 
-[MIT](LICENSE). Części przeniesione z MetroWave i Metrolist pozostają na GPL-3.0, szczegóły są w [NOTICE.md](NOTICE.md).
+[MIT](LICENSE). Parts ported from MetroWave and Metrolist remain under GPL-3.0. See [NOTICE.md](NOTICE.md) for details.
