@@ -220,7 +220,7 @@ function fail(error) {
   }
   Object.assign(P, { playing: false, loading: false, error: t(navigator.onLine ? 'playback_error_no_playable_stream' : 'x_offline_shell') });
   change();
-  emit('toast', P.error);
+  if (!document.body.classList.contains('player-open')) emit('toast', P.error);
   if (settings.autoSkipNextOnError && ++failures < 4 && P.index < P.queue.length - 1) next();
 }
 function started() {
