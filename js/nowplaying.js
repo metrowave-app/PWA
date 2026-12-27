@@ -154,7 +154,7 @@ ui.art.addEventListener('click', (e) => {
   full.addEventListener('touchmove', (e) => {
     if (y0 == null) return;
     dy = Math.max(0, e.touches[0].clientY - y0);
-    if (dy > 6) (full.style.transition = 'none'), (full.style.transform = `translateY(${dy}px)`), placeVideo();
+    if (dy > 6) (full.style.transition = 'none'), (full.style.transform = `translateY(${dy}px)`);
   }, { passive: true });
   full.addEventListener('touchend', () => {
     full.style.transition = full.style.transform = '';
@@ -182,7 +182,6 @@ export function closePlayer() {
   full.inert = true;
   full.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('player-open');
-  placeVideo();
   return true;
 }
 on('open-player', openPlayer);
@@ -198,21 +197,6 @@ function setView(lyricsOn, queueOn = false) {
   if (lyricsOn) loadLyrics();
 }
 
-/* ---------- Video surface of YouTube's player ---------- */
-const host = document.getElementById('yt-host');
-function placeVideo() {
-  const active = P.engine === 'yt' && !!current();
-  host.classList.toggle('on', active);
-  full.classList.toggle('video-on', active);
-  host.classList.toggle('docked', active && !(open && !showLyrics && !showQueue));
-  if (!active || host.classList.contains('docked')) return (host.style.cssText = '');
-  const r = ui.art.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1;
-  const width = r.width, height = Math.min(r.height, Math.max(200, (width * 9) / 16));
-  host.style.cssText = `left:${r.left / z}px;top:${(r.top + (r.height - height) / 2) / z}px;width:${width / z}px;height:${height / z}px`;
-}
-addEventListener('resize', placeVideo);
-host.addEventListener('click', () => host.classList.contains('docked') && openPlayer());
-
 /* ---------- Rendering ---------- */
 let shownId = null;
 export function sync() {
@@ -223,7 +207,7 @@ export function sync() {
     showQueue = showLyrics = false;
     queueEl.classList.remove('open');
     closePlayer();
-    return placeVideo();
+    return;
   }
   if (shownId !== song.id) {
     shownId = song.id;
@@ -279,7 +263,6 @@ export function sync() {
   group.repeat.setAttribute('aria-label', t(['repeat_mode_off', 'repeat_mode_one', 'repeat_mode_all'][P.repeat]));
   syncSleep();
   syncMode(song);
-  placeVideo();
 }
 function syncSleep() {
   const rest = P.sleep?.until ? Math.max(0, (P.sleep.until - Date.now()) / 1000) : null;
@@ -358,7 +341,6 @@ on('setting', (k) => /^lyrics|^preferWord/.test(k) && k !== 'lyricsOffsets' && (
 function loop() {
   if (!open) return;
   requestAnimationFrame(loop);
-  if (P.engine === 'yt') placeVideo();
   if (!lineData?.synced || lineData.id !== current()?.id || (!showLyrics && !settings.showLyricsOnPlayer)) return;
   const now = clock() + offset() / 1000 + 0.05;
   const lines = lineData.lines;
