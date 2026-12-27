@@ -1,9 +1,9 @@
 /* MetroWave PWA. Sizes and shapes follow the Compose theme (Shapes.kt, Typography.kt, Dimensions.kt). GPL-3.0 */
-:root { --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --nav-h: 80px; --mini-h: 0px; --spring: cubic-bezier(.34, 1.4, .5, 1); --ease: cubic-bezier(.2, 0, 0, 1); }
+:root { --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --nav-h: 68px; --mini-h: 0px; --spring: cubic-bezier(.34, 1.4, .5, 1); --ease: cubic-bezier(.2, 0, 0, 1); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html { background: var(--surface, #0f0d12); -webkit-text-size-adjust: 100%; }
-body { margin: 0; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: var(--surface); color: var(--on-surface); font: 400 14px/20px system-ui, -apple-system, Roboto, "Segoe UI", sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+body { margin: 0; position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--surface); color: var(--on-surface); font: 400 14px/20px system-ui, -apple-system, Roboto, "Segoe UI", sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
 button, input { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; }
 button:disabled { cursor: default; }
