@@ -549,7 +549,7 @@ export function artist({ id, src }) {
       const a = await (src === 'sc' ? soundCloud : youTube).artist(id);
       const me = slim(a);
       const follow = h('button.btn', { type: 'button' });
-      const sync = () => ((follow.className = 'btn ' + (isSaved(me) ? 'tonal' : 'filled')), follow.replaceChildren(h('span', {}, t(isSaved(me) ? 'subscribed' : 'subscribe'))));
+      const sync = () => ((follow.className = 'btn ' + (isSaved(me) ? 'tonal' : 'filled')), follow.replaceChildren(h('span', {}, t(isSaved(me) ? 'x_following' : 'x_follow'))));
       follow.addEventListener('click', () => {
         toggleSaved(me);
         if (src === 'sc' && a.n && settings.soundCloudSession) scAccount.write('follow', a.n, isSaved(me)).catch(() => {});

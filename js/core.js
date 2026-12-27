@@ -187,7 +187,7 @@ const EXTRA = {
   en: {
     x_token_help: 'Optional. Music works without signing in or any key; an account only adds your likes and playlists. On a computer, sign in at soundcloud.com, open developer tools (F12) → Application → Cookies → soundcloud.com and copy the value of oauth_token. The token is stored only in this browser and is sent only to SoundCloud through your own site.',
     x_token_label: 'SoundCloud token', x_token_bad: 'SoundCloud did not accept this token.',
-    x_match_title: 'Play YouTube tracks from SoundCloud', x_match_desc: 'Looks for the same recording on SoundCloud first, so music keeps playing with the screen locked. YouTube’s own player stops in the background.',
+    x_follow: 'Follow', x_following: 'Following', x_match_title: 'Play YouTube tracks from SoundCloud', x_match_desc: 'Looks for the same recording on SoundCloud first, so music keeps playing with the screen locked. YouTube’s own player stops in the background.',
     x_spotify_links: 'Paste a Spotify track, album or playlist link. Searching Spotify by name needs an account, which is not available on the web.',
     x_install: 'Install MetroWave', x_install_ios: 'In Safari tap Share, then “Add to Home Screen”.', x_install_other: 'Open the browser menu and choose “Install app”.',
     x_offline_shell: 'You are offline. Downloaded songs still play.', x_import_link: 'Import from a link', x_import_hint: 'SoundCloud, Spotify or YouTube Music playlist link',
@@ -201,7 +201,7 @@ const EXTRA = {
   pl: {
     x_token_help: 'Opcjonalne. Muzyka działa bez logowania i bez żadnego klucza, konto dodaje tylko Twoje polubienia i playlisty. Na komputerze zaloguj się na soundcloud.com, otwórz narzędzia deweloperskie (F12) → Application → Cookies → soundcloud.com i skopiuj wartość oauth_token. Token zostaje tylko w tej przeglądarce i trafia wyłącznie do SoundCloud przez Twoją stronę.',
     x_token_label: 'Token SoundCloud', x_token_bad: 'SoundCloud nie przyjął tego tokenu.',
-    x_match_title: 'Odtwarzaj utwory z YouTube przez SoundCloud', x_match_desc: 'Najpierw szuka tego samego nagrania na SoundCloud, dzięki czemu muzyka gra przy zablokowanym ekranie. Odtwarzacz YouTube zatrzymuje się w tle.',
+    x_follow: 'Obserwuj', x_following: 'Obserwujesz', x_match_title: 'Odtwarzaj utwory z YouTube przez SoundCloud', x_match_desc: 'Najpierw szuka tego samego nagrania na SoundCloud, dzięki czemu muzyka gra przy zablokowanym ekranie. Odtwarzacz YouTube zatrzymuje się w tle.',
     x_spotify_links: 'Wklej link do utworu, albumu lub playlisty Spotify. Wyszukiwanie po nazwie wymaga konta, a logowanie do Spotify nie działa w wersji webowej.',
     x_install: 'Zainstaluj MetroWave', x_install_ios: 'W Safari dotknij Udostępnij, a potem „Do ekranu początkowego”.', x_install_other: 'Otwórz menu przeglądarki i wybierz „Zainstaluj aplikację”.',
     x_offline_shell: 'Brak internetu. Pobrane utwory nadal działają.', x_import_link: 'Importuj z linku', x_import_hint: 'Link do playlisty SoundCloud, Spotify lub YouTube Music',

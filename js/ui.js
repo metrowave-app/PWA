@@ -269,6 +269,9 @@ export function addToPlaylist(songs) {
 }
 export const playlistItem = (p) => ({ id: p.id, type: 'playlist', src: 'local', title: p.title, thumb: p.thumb, covers: [...new Set(p.songs.map((s) => s.thumb).filter(Boolean))], count: p.songs.length, addedAt: p.addedAt, artists: [] });
 
+/** A song's artist in the shape the library keeps followed artists in. */
+export const artistItem = (a, src) => ({ id: a.id, type: 'artist', src, title: a.name, thumb: a.thumb || null });
+
 /* ---------- Menus ---------- */
 export async function share(item) {
   const url = shareUrl(item);
@@ -317,11 +320,15 @@ export function itemMenu(item, context = {}) {
     song && menuRow('Outlined.Sensors', t('start_radio'), close(() => startRadio(item))),
     song && (isDownloaded(item) ? menuRow('Outlined.Delete', t('remove_download'), close(() => removeDownload(item.id))) : menuRow('Outlined.Download', t('action_download'), close(() => download(item)))),
     !song && item.type !== 'artist' && menuRow('Outlined.Download', t('action_download'), withSongs(async (s) => { for (const x of s) await download(x); })),
-    !song && item.src !== 'local' && menuRow(isSaved(item) ? 'Filled.LibraryAddCheck' : 'Outlined.LibraryAdd', t(item.type === 'artist' ? (isSaved(item) ? 'subscribed' : 'subscribe') : isSaved(item) ? 'remove_from_library' : 'add_to_library'), close(() => toggleSaved(item))),
+    !song && item.src !== 'local' && menuRow(isSaved(item) ? 'Filled.LibraryAddCheck' : 'Outlined.LibraryAdd', t(item.type === 'artist' ? (isSaved(item) ? 'x_following' : 'x_follow') : isSaved(item) ? 'remove_from_library' : 'add_to_library'), close(() => toggleSaved(item))),
     menuRow(pinned(item) ? 'Filled.PushPin' : 'Outlined.PushPin', t(pinned(item) ? 'unpin_from_speed_dial' : 'pin_to_speed_dial'), close(() => {
       lib.pinned = pinned(item) ? without(lib.pinned, item.id) : [...lib.pinned, slim(item)];
       save('pinned');
     })),
+    ...(song ? item.artists || [] : []).filter((a) => a.id).map((a) => {
+      const artist = artistItem(a, item.src);
+      return menuRow(isSaved(artist) ? 'Filled.LibraryAddCheck' : 'Outlined.LibraryAdd', t(isSaved(artist) ? 'x_following' : 'x_follow'), close(() => toggleSaved(artist)), a.name);
+    }),
     ...(item.artists || []).filter((a) => a.id && a.id !== context.artist).map((a) => menuRow('Outlined.Person', t('view_artist'), close(() => (emit('close-player'), openArtist(a, item.src))), a.name)),
     song && item.album?.id && menuRow('Outlined.Album', t('view_album'), close(() => (emit('close-player'), go({ name: 'collection', item: { id: item.album.id, type: 'album', src: item.src, title: item.album.name, artists: item.artists, thumb: item.thumb } }))), item.album.name),
     context.playlist && menuRow('Filled.Remove', t('remove_from_playlist'), close(() => {
