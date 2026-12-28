@@ -28,9 +28,16 @@ The repository also works as a Cloudflare Worker deployed from Git: the deploy c
 
 After changing files, bump `VERSION` in `sw.js`, otherwise installed apps will stay on the old version.
 
-## Hosting outside Cloudflare
+## GitHub Pages
 
-`_worker.js` does not run on GitHub Pages. Deploy this repository to Cloudflare Pages, then, in the copy hosted elsewhere, enter the address of that deployment in `js/config.js`. Add that site's domain to the `ORIGINS` list in `_worker.js`.
+The workflow in `.github/workflows/pages.yml` publishes the app to GitHub Pages on every push to `main`. It copies only the static files, so `_worker.js` is not served. GitHub Pages cannot run the worker, so the music features need it deployed elsewhere:
+
+1. Deploy this repository to Cloudflare (`npx wrangler deploy`). Note the address, for example `https://pwa.your-account.workers.dev`.
+2. In the repository settings, under Pages, set the source to **GitHub Actions**.
+3. Under Settings → Secrets and variables → Actions → Variables, add `WORKER_URL` with the worker address, without a slash at the end.
+4. Run the **GitHub Pages** workflow, or push to `main`.
+
+Without `WORKER_URL` the interface still loads, but music, search and lyrics cannot work. The worker allows requests from `https://metrowave-app.github.io` (see `ORIGINS` in `_worker.js`).
 
 ## License
 
