@@ -23,10 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Point the app at the worker
-        # The worker is a Cloudflare deployment of _worker.js and must be set as the repository variable WORKER_URL.
-        # Without it the interface loads but music, search and lyrics cannot reach their services.
+        # Use the repository variable when set, otherwise use the provided Cloudflare Pages deployment.
         env:
-          WORKER_URL: ${{ vars.WORKER_URL }}
+          WORKER_URL: ${{ vars.WORKER_URL || 'https://github-pages.pwa-6qy.pages.dev' }}
         run: |
           url="${WORKER_URL%/}"
           if [[ -n "$url" && ! "$url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
@@ -49,3 +48,29 @@ jobs:
           path: site
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify published PWA and worker CORS
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL || 'https://github-pages.pwa-6qy.pages.dev' }}
+        run: |
+          site_url='https://metrowave-app.github.io/PWA'
+          published=false
+          for attempt in {1..10}; do
+            if curl -fsS --max-time 15 "$site_url/js/config.js?v=$GITHUB_RUN_ID-$attempt" -o /tmp/pwa-config.js \
+              && cmp -s site/js/config.js /tmp/pwa-config.js \
+              && curl -fsS --max-time 15 "$site_url/?v=$GITHUB_RUN_ID-$attempt" -o /tmp/pwa-index.html \
+              && grep -q 'src="js/app.js"' /tmp/pwa-index.html; then
+              published=true
+              break
+            fi
+            sleep 6
+          done
+          if [[ "$published" != true ]]; then
+            echo "GitHub Pages is not serving the expected app and worker configuration" >&2
+            exit 1
+          fi
+          echo "Published PWA HTML and backend configuration verified"
+          status="$(curl -sS --max-time 20 -X OPTIONS -H 'Origin: https://metrowave-app.github.io' -H 'Access-Control-Request-Method: GET' -D /tmp/pwa-cors-headers -o /dev/null -w '%{http_code}' "${WORKER_URL%/}/api/sc/search")"
+          test "$status" = 204
+          tr -d '\r' </tmp/pwa-cors-headers | grep -Fix 'access-control-allow-origin: https://metrowave-app.github.io'
+          echo "Cloudflare worker CORS preflight verified"
