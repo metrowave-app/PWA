@@ -399,6 +399,25 @@ export const youTube = {
     const { lyricsId } = await youTube.watch(videoId);
     return lyricsId ? text(find(await yt('browse', { browseId: lyricsId }), 'musicDescriptionShelfRenderer')[0]?.description) : null;
   },
+  async stream(videoId) {
+    const [hl, region] = (settings.contentLanguage === 'SYSTEM' ? navigator.language || locale : settings.contentLanguage).split('-');
+    const gl = settings.contentCountry === 'SYSTEM' ? region?.toUpperCase() : settings.contentCountry;
+    const data = await getJson(`${API}/api/yt/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ videoId, quality: settings.audioQuality, hl, ...(gl ? { gl } : {}) }),
+    });
+    if (!data?.url?.startsWith('https://')) throw new Error('stream');
+    return {
+      kind: 'audio',
+      url: `${API}/api/media?u=${encodeURIComponent(data.url)}`,
+      label: 'YouTube Music',
+      mime: data.mime,
+      kbps: data.kbps,
+      profile: String(data.itag || ''),
+      at: Date.now(),
+    };
+  },
 };
 
 /* ================= Spotify links ================= */

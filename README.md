@@ -11,6 +11,8 @@ There is no build step, no environment variables and no database. When connectin
 
 `_worker.js` is required: the browser cannot query the music services on its own. Plain static hosting (such as GitHub Pages) will show the interface, but no music.
 
+YouTube Music playback asks the worker for an InnerTube audio stream (`POST /api/yt/stream`) and then plays it through `/api/media`, because the stream addresses are tied to the server that requested them. Video mode still uses the official YouTube embed.
+
 On an iPhone, open the site in Safari, then tap Share → Add to Home Screen.
 
 The repository also works as a Cloudflare Worker deployed from Git: the deploy command is `npx wrangler deploy`, and the settings are in `wrangler.jsonc`.
@@ -19,7 +21,7 @@ The repository also works as a Cloudflare Worker deployed from Git: the deploy c
 
 | File | Role |
 | :--- | :--- |
-| `_worker.js` | forwards requests to SoundCloud, YouTube Music, Spotify and add-ons |
+| `_worker.js` | forwards requests to SoundCloud, YouTube Music, Spotify and add-ons, and resolves YouTube audio streams |
 | `js/api.js` | music sources, track matching, lyrics |
 | `js/player.js` | playback, queue, downloads, history |
 | `js/nowplaying.js` | mini player, full player, queue, lyrics |
@@ -37,7 +39,7 @@ The workflow in `.github/workflows/pages.yml` publishes the app to GitHub Pages 
 3. Under Settings → Secrets and variables → Actions → Variables, add `WORKER_URL` with the worker address, without a slash at the end.
 4. Run the **GitHub Pages** workflow, or push to `main`.
 
-Without `WORKER_URL` the interface still loads, but music, search and lyrics cannot work. The worker allows requests from `https://metrowave-app.github.io` (see `ORIGINS` in `_worker.js`).
+Without `WORKER_URL` the interface still loads, but music, search and lyrics cannot work. The worker allows requests from `https://metrowave-app.github.io` (see `ORIGINS` in `_worker.js`). After changing `_worker.js`, redeploy the Cloudflare project so GitHub Pages picks up stream resolution. If `/api/yt/stream` is missing, YouTube songs fall back to the official embed.
 
 ## License
 
