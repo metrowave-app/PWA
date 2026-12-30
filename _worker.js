@@ -391,7 +391,7 @@ async function publicYouTubeStream(videoId, quality, attempts) {
       const response = await fetch(`${base}/streams/${videoId}`, { headers: { accept: 'application/json', 'user-agent': UA } });
       const data = await response.json().catch(() => null);
       const format = pickPublicAudio(data?.audioStreams, quality);
-      attempts.push({ client: `piped:${new URL(base).host}`, status: response.status, reason: format ? null : data?.error || `HTTP ${response.status}` });
+      attempts.push({ client: `piped:${new URL(base).host}`, status: response.status, reason: format ? null : String(data?.error || `HTTP ${response.status}`).slice(0, 180) });
       if (format) {
         return streamPayload(
           { url: format.url, mimeType: format.mimeType, bitrate: format.bitrate, itag: format.itag },
@@ -411,7 +411,7 @@ async function publicYouTubeStream(videoId, quality, attempts) {
         (data?.adaptiveFormats || []).map((item) => ({ ...item, mimeType: item.mimeType || item.type, bitrate: Number(item.bitrate) || 0 })),
         quality,
       );
-      attempts.push({ client: `invidious:${new URL(base).host}`, status: response.status, reason: format ? null : data?.error || `HTTP ${response.status}` });
+      attempts.push({ client: `invidious:${new URL(base).host}`, status: response.status, reason: format ? null : String(data?.error || `HTTP ${response.status}`).slice(0, 180) });
       if (format) {
         return streamPayload(
           { url: format.url, mimeType: format.mimeType || format.type, bitrate: Number(format.bitrate) || 0, itag: format.itag },
@@ -428,12 +428,15 @@ async function publicYouTubeStream(videoId, quality, attempts) {
 
 async function resolveYouTubeStream(videoId, lang, country, quality) {
   const attempts = [];
-  for (let round = 0; round < 3; round++) {
+  const challenged = (attempt) => /not a bot|LOGIN_REQUIRED|HTTP 403|HTTP 429/i.test(`${attempt.playability || ''} ${attempt.reason || ''}`);
+  for (let round = 0; round < 5; round++) {
     const session = await youTubeSession(round > 0);
-    const clients = round === 0 ? YT_STREAM_CLIENTS : YT_STREAM_CLIENTS.slice(0, 3);
+    const clients = round < 2 ? YT_STREAM_CLIENTS.slice(0, 2) : YT_STREAM_CLIENTS;
+    let blocked = 0;
     for (const client of clients) {
       const { data, attempt } = await youTubePlayer(videoId, client, lang, country, session);
       attempts.push({ ...attempt, visitor: !!session.visitor, round });
+      if (challenged(attempt)) blocked++;
       if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
       const format = pickAudioFormat(data?.streamingData, quality);
       if (!format?.url?.startsWith('https://')) continue;
@@ -442,7 +445,7 @@ async function resolveYouTubeStream(videoId, lang, country, quality) {
         attempts,
       };
     }
-    if (round < 2) await pause(250 * (round + 1));
+    if (round < 4) await pause(blocked ? 700 * (round + 1) : 300);
   }
   const fallback = await publicYouTubeStream(videoId, quality, attempts);
   return { stream: fallback, attempts };

@@ -403,7 +403,7 @@ export const youTube = {
     const [hl, region] = (settings.contentLanguage === 'SYSTEM' ? navigator.language || locale : settings.contentLanguage).split('-');
     const gl = settings.contentCountry === 'SYSTEM' ? region?.toUpperCase() : settings.contentCountry;
     let data = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       try {
         data = await getJson(`${API}/api/yt/stream`, {
           method: 'POST',
@@ -412,9 +412,9 @@ export const youTube = {
         });
         if (data?.url?.startsWith('https://')) break;
       } catch (error) {
-        if (attempt === 2) throw error;
+        if (attempt === 3) throw error;
       }
-      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
     }
     if (!data?.url?.startsWith('https://')) throw new Error('stream');
     return {
