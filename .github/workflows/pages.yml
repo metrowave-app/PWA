@@ -25,9 +25,13 @@ jobs:
       - name: Point the app at the worker
         # Use the repository variable when set, otherwise use the provided Cloudflare Pages deployment.
         env:
-          WORKER_URL: ${{ vars.WORKER_URL || 'https://github-pages.pwa-6qy.pages.dev' }}
+          WORKER_URL: ${{ vars.WORKER_URL || 'https://pwa-6qy.pages.dev' }}
         run: |
           url="${WORKER_URL%/}"
+          # The github-pages branch preview is stale and has no /api/yt/stream.
+          if [[ "$url" == 'https://github-pages.pwa-6qy.pages.dev' ]]; then
+            url='https://pwa-6qy.pages.dev'
+          fi
           if [[ -n "$url" && ! "$url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
             echo "WORKER_URL must be an https address without a path" >&2
             exit 1
@@ -51,7 +55,7 @@ jobs:
 
       - name: Verify published PWA and worker CORS
         env:
-          WORKER_URL: ${{ vars.WORKER_URL || 'https://github-pages.pwa-6qy.pages.dev' }}
+          WORKER_URL: ${{ vars.WORKER_URL || 'https://pwa-6qy.pages.dev' }}
         run: |
           site_url='https://metrowave-app.github.io/PWA'
           published=false
@@ -70,7 +74,11 @@ jobs:
             exit 1
           fi
           echo "Published PWA HTML and backend configuration verified"
-          status="$(curl -sS --max-time 20 -X OPTIONS -H 'Origin: https://metrowave-app.github.io' -H 'Access-Control-Request-Method: GET' -D /tmp/pwa-cors-headers -o /dev/null -w '%{http_code}' "${WORKER_URL%/}/api/sc/search")"
+          worker="${WORKER_URL%/}"
+          if [[ "$worker" == 'https://github-pages.pwa-6qy.pages.dev' ]]; then
+            worker='https://pwa-6qy.pages.dev'
+          fi
+          status="$(curl -sS --max-time 20 -X OPTIONS -H 'Origin: https://metrowave-app.github.io' -H 'Access-Control-Request-Method: GET' -D /tmp/pwa-cors-headers -o /dev/null -w '%{http_code}' "$worker/api/sc/search")"
           test "$status" = 204
           tr -d '\r' </tmp/pwa-cors-headers | grep -Fix 'access-control-allow-origin: https://metrowave-app.github.io'
           echo "Cloudflare worker CORS preflight verified"

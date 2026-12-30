@@ -36,10 +36,10 @@ The workflow in `.github/workflows/pages.yml` publishes the app to GitHub Pages 
 
 1. Deploy this repository to Cloudflare (`npx wrangler deploy`). Note the address, for example `https://pwa.your-account.workers.dev`.
 2. In the repository settings, under Pages, set the source to **GitHub Actions**.
-3. Under Settings → Secrets and variables → Actions → Variables, add `WORKER_URL` with the worker address, without a slash at the end.
+3. Under Settings → Secrets and variables → Actions → Variables, add `WORKER_URL` with the production worker address, for example `https://pwa-6qy.pages.dev`, without a slash at the end. Do not use a branch preview alias.
 4. Run the **GitHub Pages** workflow, or push to `main`.
 
-Without `WORKER_URL` the interface still loads, but music, search and lyrics cannot work. The worker allows requests from `https://metrowave-app.github.io` (see `ORIGINS` in `_worker.js`). After changing `_worker.js`, redeploy the Cloudflare project so GitHub Pages picks up stream resolution. If `/api/yt/stream` is missing, YouTube songs fall back to the official embed.
+If `WORKER_URL` is unset, the workflow uses `https://pwa-6qy.pages.dev`. The worker allows requests from `https://metrowave-app.github.io` (see `ORIGINS` in `_worker.js`). After changing `_worker.js`, redeploy the Cloudflare project so GitHub Pages picks up stream resolution. If `/api/yt/stream` is missing, YouTube songs fall back to the official embed. A failed stream response includes the InnerTube client attempts so the 502 can be diagnosed.
 
 ## License
 

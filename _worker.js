@@ -174,16 +174,28 @@ async function expandShortLink(value) {
 /* ---------- YouTube Music (catalogue + InnerTube stream resolution) ---------- */
 
 let visitorPromise = null;
-function youTubeVisitor() {
-  if (!visitorPromise) {
-    visitorPromise = fetch('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
+async function fetchYouTubeVisitor() {
+  try {
+    const response = await fetch('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'user-agent': UA },
       body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20260623.01.00', hl: 'en', gl: 'US' } } }),
-    })
-      .then((response) => response.json())
-      .then((data) => data?.responseContext?.visitorData || '')
-      .catch(() => '');
+    });
+    const data = await response.json().catch(() => null);
+    if (data?.responseContext?.visitorData) return data.responseContext.visitorData;
+  } catch {}
+  try {
+    const home = await fetch('https://music.youtube.com/', { headers: { 'user-agent': UA, 'accept-language': 'en' } });
+    const html = await home.text();
+    const match = html.match(/"visitorData":"([^"]+)"/);
+    if (match) return match[1].replace(/\\u0026/g, '&');
+  } catch {}
+  return '';
+}
+function youTubeVisitor(refresh = false) {
+  if (refresh) visitorPromise = null;
+  if (!visitorPromise) {
+    visitorPromise = fetchYouTubeVisitor();
     visitorPromise.then((value) => {
       if (!value) visitorPromise = null;
     });
@@ -203,8 +215,10 @@ function pickAudioFormat(streamingData, quality) {
 }
 
 async function youTubePlayer(videoId, client, lang, country, visitor) {
-  const body = {
-    context: { client: { clientName: client.clientName, clientVersion: client.clientVersion, hl: lang, gl: country, visitorData: visitor, ...client.extra } },
+  const payload = {
+    context: {
+      client: { clientName: client.clientName, clientVersion: client.clientVersion, hl: lang, gl: country, ...(visitor ? { visitorData: visitor } : {}), ...client.extra },
+    },
     videoId,
     contentCheckOk: true,
     racyCheckOk: true,
@@ -216,17 +230,17 @@ async function youTubePlayer(videoId, client, lang, country, visitor) {
     'x-youtube-client-version': client.clientVersion,
     ...(visitor ? { 'x-goog-visitor-id': visitor } : {}),
   };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
-    if (response.status === 403 && attempt === 0) continue;
-    if (!response.ok) return null;
-    return response.json().catch(() => null);
+  const host = 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
+  let last = { client: client.clientName, status: 0, reason: 'unreachable' };
+  try {
+    const response = await fetch(host, { method: 'POST', headers, body: JSON.stringify(payload) });
+    if (!response.ok) return { data: null, attempt: { client: client.clientName, status: response.status, reason: `HTTP ${response.status}` } };
+    const data = await response.json().catch(() => null);
+    if (!data) return { data: null, attempt: { client: client.clientName, status: response.status, reason: 'invalid json' } };
+    return { data, attempt: { client: client.clientName, status: response.status, playability: data.playabilityStatus?.status || null, reason: data.playabilityStatus?.reason || null } };
+  } catch (error) {
+    return { data: null, attempt: { client: client.clientName, status: 0, reason: error?.message || 'fetch failed' } };
   }
-  return null;
 }
 
 async function youTubeStream(request, params) {
@@ -237,22 +251,26 @@ async function youTubeStream(request, params) {
   const lang = /^[a-z]{2}(-[A-Z]{2})?$/.test(body.hl || params.get('hl') || '') ? body.hl || params.get('hl') : 'en';
   const country = /^[A-Z]{2}$/.test(body.gl || params.get('gl') || '') ? body.gl || params.get('gl') : request.cf?.country || 'US';
   const quality = body.quality || params.get('quality') || 'AUTO';
-  const visitor = await youTubeVisitor();
-  for (const client of YT_STREAM_CLIENTS) {
-    const data = await youTubePlayer(videoId, client, lang, country, visitor).catch(() => null);
-    if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
-    const format = pickAudioFormat(data?.streamingData, quality);
-    if (!format?.url?.startsWith('https://')) continue;
-    return json({
-      url: format.url,
-      mime: format.mimeType.split(';')[0],
-      itag: format.itag,
-      kbps: Math.round((format.bitrate || 0) / 1000),
-      duration: Number(data.videoDetails?.lengthSeconds) || null,
-      client: client.clientName,
-    });
+  const attempts = [];
+  for (let round = 0; round < 2; round++) {
+    const visitor = await youTubeVisitor(round > 0);
+    for (const client of YT_STREAM_CLIENTS) {
+      const { data, attempt } = await youTubePlayer(videoId, client, lang, country, visitor);
+      attempts.push({ ...attempt, visitor: !!visitor, round });
+      if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
+      const format = pickAudioFormat(data?.streamingData, quality);
+      if (!format?.url?.startsWith('https://')) continue;
+      return json({
+        url: format.url,
+        mime: format.mimeType.split(';')[0],
+        itag: format.itag,
+        kbps: Math.round((format.bitrate || 0) / 1000),
+        duration: Number(data.videoDetails?.lengthSeconds) || null,
+        client: client.clientName,
+      });
+    }
   }
-  return json({ error: 'stream' }, 502);
+  return json({ error: 'stream', attempts }, 502);
 }
 
 async function youTube(request, endpoint, params) {
