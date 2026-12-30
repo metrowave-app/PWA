@@ -25,7 +25,19 @@ const SC_PATHS = [
 ];
 const YT_ENDPOINTS = new Set(['search', 'browse', 'next', 'music/get_search_suggestions']);
 const IMAGE_HOSTS = ['sndcdn.com', 'ytimg.com', 'googleusercontent.com', 'ggpht.com', 'scdn.co', 'spotifycdn.com'];
-const MEDIA_HOSTS = ['sndcdn.com', 'soundcloud.cloud', 'googlevideo.com'];
+const MEDIA_HOSTS = [
+  'sndcdn.com',
+  'soundcloud.cloud',
+  'googlevideo.com',
+  'piped.video',
+  'piped.yt',
+  'kavin.rocks',
+  'ducks.party',
+  'private.coffee',
+  'adminforge.de',
+  'chocolatemoo53.com',
+];
+const YT_MUSIC_CLIENT_VERSION = '1.20260707.12.00';
 const YT_STREAM_CLIENTS = [
   {
     clientName: 'VISIONOS',
@@ -37,34 +49,48 @@ const YT_STREAM_CLIENTS = [
   },
   {
     clientName: 'IOS',
-    clientVersion: '20.11.6',
+    clientVersion: '21.26.4',
     clientId: '5',
-    userAgent: 'com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)',
-    extra: { deviceMake: 'Apple', deviceModel: 'iPhone10,4', osName: 'iOS', osVersion: '16.7.7.20H330' },
+    userAgent: 'com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+    extra: { deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82' },
   },
   {
-    clientName: 'ANDROID_VR',
-    clientVersion: '1.65.10',
-    clientId: '28',
-    userAgent:
-      'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
-    extra: { deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32, osName: 'Android', osVersion: '12L' },
+    clientName: 'ANDROID',
+    clientVersion: '21.26.364',
+    clientId: '3',
+    userAgent: 'com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip',
+    extra: { androidSdkVersion: 30, osName: 'Android', osVersion: '11' },
+  },
+  {
+    clientName: 'TVHTML5',
+    clientVersion: '7.20260707.07.00',
+    clientId: '7',
+    userAgent: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)',
+    extra: {},
   },
   {
     clientName: 'TVHTML5_SIMPLY',
     clientVersion: '1.0',
-    clientId: '74',
+    clientId: '75',
     userAgent: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version',
     extra: {},
   },
   {
     clientName: 'WEB_EMBEDDED_PLAYER',
-    clientVersion: '1.20260206.01.00',
+    clientVersion: '2.20260708.00.00',
     clientId: '56',
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)',
     extra: {},
   },
 ];
+const YT_PIPED_APIS = [
+  'https://pipedapi.ducks.party',
+  'https://api.piped.private.coffee',
+  'https://pipedapi.kavin.rocks',
+  'https://api.piped.yt',
+  'https://pipedapi.adminforge.de',
+];
+const YT_INVIDIOUS_APIS = ['https://yt.chocolatemoo53.com'];
 const TOKEN = /^[A-Za-z0-9._~+/=-]{16,4096}$/;
 
 /** Other sites that may use this server, such as the copy in /pwa on the MetroWave website. */
@@ -187,39 +213,95 @@ async function expandShortLink(value) {
 
 /* ---------- YouTube Music (catalogue + InnerTube stream resolution) ---------- */
 
-let visitorPromise = null;
-async function fetchYouTubeVisitor() {
-  try {
-    const response = await fetch('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'user-agent': YT_STREAM_CLIENTS[0].userAgent,
-        'x-youtube-client-name': YT_STREAM_CLIENTS[0].clientId,
-        'x-youtube-client-version': YT_STREAM_CLIENTS[0].clientVersion,
-      },
-      body: JSON.stringify({ context: { client: { clientName: 'VISIONOS', clientVersion: '1.02', hl: 'en', gl: 'US', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471' } } }),
-    });
-    const data = await response.json().catch(() => null);
-    if (data?.responseContext?.visitorData) return data.responseContext.visitorData;
-  } catch {}
-  try {
-    const home = await fetch('https://music.youtube.com/', { headers: { 'user-agent': UA, 'accept-language': 'en' } });
-    const html = await home.text();
-    const match = html.match(/"visitorData":"([^"]+)"/);
-    if (match) return match[1].replace(/\\u0026/g, '&');
-  } catch {}
-  return '';
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const streamMemory = new Map();
+let sessionPromise = null;
+
+function cookieHeader(jar) {
+  return [...jar.entries()].map(([key, value]) => `${key}=${value}`).join('; ');
 }
-function youTubeVisitor(refresh = false) {
-  if (refresh) visitorPromise = null;
-  if (!visitorPromise) {
-    visitorPromise = fetchYouTubeVisitor();
-    visitorPromise.then((value) => {
-      if (!value) visitorPromise = null;
+function absorbCookies(jar, response) {
+  const lines = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+  for (const line of lines) {
+    const pair = line.split(';', 1)[0];
+    const eq = pair.indexOf('=');
+    if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+  }
+}
+function cacheRequest(path) {
+  return new Request(`https://metrowave.internal/${path}`);
+}
+async function cacheGet(path) {
+  try {
+    const hit = await caches.default.match(cacheRequest(path));
+    return hit ? await hit.json() : null;
+  } catch {
+    return null;
+  }
+}
+async function cachePut(path, data, ttl) {
+  try {
+    await caches.default.put(
+      cacheRequest(path),
+      new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}` } }),
+    );
+  } catch {}
+}
+
+async function openYouTubeSession() {
+  const jar = new Map();
+  let visitor = '';
+  for (const home of ['https://music.youtube.com/', 'https://www.youtube.com/']) {
+    try {
+      const response = await fetch(home, { headers: { 'user-agent': UA, 'accept-language': 'en', ...(jar.size ? { cookie: cookieHeader(jar) } : {}) } });
+      absorbCookies(jar, response);
+      const html = await response.text();
+      const match = html.match(/"visitorData":"([^"]+)"/);
+      if (!visitor && match) visitor = match[1].replace(/\\u0026/g, '&');
+    } catch {}
+  }
+  if (!visitor) {
+    try {
+      const response = await fetch('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'user-agent': YT_STREAM_CLIENTS[0].userAgent,
+          'x-youtube-client-name': YT_STREAM_CLIENTS[0].clientId,
+          'x-youtube-client-version': YT_STREAM_CLIENTS[0].clientVersion,
+          ...(jar.size ? { cookie: cookieHeader(jar) } : {}),
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'VISIONOS',
+              clientVersion: '1.02',
+              hl: 'en',
+              gl: 'US',
+              deviceMake: 'Apple',
+              deviceModel: 'RealityDevice17,1',
+              osName: 'visionOS',
+              osVersion: '26.5.23O471',
+            },
+          },
+        }),
+      });
+      absorbCookies(jar, response);
+      const data = await response.json().catch(() => null);
+      visitor = data?.responseContext?.visitorData || '';
+    } catch {}
+  }
+  return { visitor, cookie: cookieHeader(jar), at: Date.now() };
+}
+function youTubeSession(refresh = false) {
+  if (refresh) sessionPromise = null;
+  if (!sessionPromise) {
+    sessionPromise = openYouTubeSession();
+    sessionPromise.then((session) => {
+      if (!session.visitor && !session.cookie) sessionPromise = null;
     });
   }
-  return visitorPromise;
+  return sessionPromise;
 }
 
 function pickAudioFormat(streamingData, quality) {
@@ -233,10 +315,31 @@ function pickAudioFormat(streamingData, quality) {
   return pool[0];
 }
 
-async function youTubePlayer(videoId, client, lang, country, visitor) {
+function streamPayload(format, duration, client) {
+  return {
+    url: format.url,
+    mime: (format.mimeType || format.mime || 'audio/mp4').split(';')[0],
+    itag: format.itag || null,
+    kbps: (() => {
+      const raw = Number(format.bitrate || format.kbps || 0);
+      return raw > 1000 ? Math.round(raw / 1000) : Math.round(raw);
+    })(),
+    duration: duration || null,
+    client,
+  };
+}
+
+async function youTubePlayer(videoId, client, lang, country, session) {
   const payload = {
     context: {
-      client: { clientName: client.clientName, clientVersion: client.clientVersion, hl: lang, gl: country, ...(visitor ? { visitorData: visitor } : {}), ...client.extra },
+      client: {
+        clientName: client.clientName,
+        clientVersion: client.clientVersion,
+        hl: lang,
+        gl: country,
+        ...(session?.visitor ? { visitorData: session.visitor } : {}),
+        ...client.extra,
+      },
     },
     videoId,
     contentCheckOk: true,
@@ -247,19 +350,102 @@ async function youTubePlayer(videoId, client, lang, country, visitor) {
     'user-agent': client.userAgent,
     'x-youtube-client-name': client.clientId,
     'x-youtube-client-version': client.clientVersion,
-    ...(visitor ? { 'x-goog-visitor-id': visitor } : {}),
+    ...(session?.visitor ? { 'x-goog-visitor-id': session.visitor } : {}),
+    ...(session?.cookie ? { cookie: session.cookie } : {}),
   };
-  const host = 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
-  let last = { client: client.clientName, status: 0, reason: 'unreachable' };
   try {
-    const response = await fetch(host, { method: 'POST', headers, body: JSON.stringify(payload) });
+    const response = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
     if (!response.ok) return { data: null, attempt: { client: client.clientName, status: response.status, reason: `HTTP ${response.status}` } };
     const data = await response.json().catch(() => null);
     if (!data) return { data: null, attempt: { client: client.clientName, status: response.status, reason: 'invalid json' } };
-    return { data, attempt: { client: client.clientName, status: response.status, playability: data.playabilityStatus?.status || null, reason: data.playabilityStatus?.reason || null } };
+    return {
+      data,
+      attempt: {
+        client: client.clientName,
+        status: response.status,
+        playability: data.playabilityStatus?.status || null,
+        reason: data.playabilityStatus?.reason || null,
+      },
+    };
   } catch (error) {
     return { data: null, attempt: { client: client.clientName, status: 0, reason: error?.message || 'fetch failed' } };
   }
+}
+
+function pickPublicAudio(streams, quality) {
+  const audio = (streams || []).filter((stream) => stream?.url?.startsWith('https://') && /^audio\//.test(stream.mimeType || stream.type || ''));
+  if (!audio.length) return null;
+  const mp4 = audio.filter((stream) => /mp4|m4a|aac/i.test(`${stream.mimeType || ''} ${stream.type || ''} ${stream.format || ''}`));
+  const pool = mp4.length ? mp4 : audio;
+  pool.sort((a, b) => (quality === 'LOW' ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0)));
+  return pool[0];
+}
+
+async function publicYouTubeStream(videoId, quality, attempts) {
+  for (const base of YT_PIPED_APIS) {
+    try {
+      const response = await fetch(`${base}/streams/${videoId}`, { headers: { accept: 'application/json', 'user-agent': UA } });
+      const data = await response.json().catch(() => null);
+      const format = pickPublicAudio(data?.audioStreams, quality);
+      attempts.push({ client: `piped:${new URL(base).host}`, status: response.status, reason: format ? null : data?.error || `HTTP ${response.status}` });
+      if (format) {
+        return streamPayload(
+          { url: format.url, mimeType: format.mimeType, bitrate: format.bitrate, itag: format.itag },
+          Number(data.duration) || null,
+          `piped:${new URL(base).host}`,
+        );
+      }
+    } catch (error) {
+      attempts.push({ client: `piped:${new URL(base).host}`, status: 0, reason: error?.message || 'fetch failed' });
+    }
+  }
+  for (const base of YT_INVIDIOUS_APIS) {
+    try {
+      const response = await fetch(`${base}/api/v1/videos/${videoId}?local=true`, { headers: { accept: 'application/json', 'user-agent': UA } });
+      const data = await response.json().catch(() => null);
+      const format = pickPublicAudio(
+        (data?.adaptiveFormats || []).map((item) => ({ ...item, mimeType: item.mimeType || item.type, bitrate: Number(item.bitrate) || 0 })),
+        quality,
+      );
+      attempts.push({ client: `invidious:${new URL(base).host}`, status: response.status, reason: format ? null : data?.error || `HTTP ${response.status}` });
+      if (format) {
+        return streamPayload(
+          { url: format.url, mimeType: format.mimeType || format.type, bitrate: Number(format.bitrate) || 0, itag: format.itag },
+          Number(data.lengthSeconds) || null,
+          `invidious:${new URL(base).host}`,
+        );
+      }
+    } catch (error) {
+      attempts.push({ client: `invidious:${new URL(base).host}`, status: 0, reason: error?.message || 'fetch failed' });
+    }
+  }
+  return null;
+}
+
+async function resolveYouTubeStream(videoId, lang, country, quality) {
+  const attempts = [];
+  for (let round = 0; round < 3; round++) {
+    const session = await youTubeSession(round > 0);
+    const clients = round === 0 ? YT_STREAM_CLIENTS : YT_STREAM_CLIENTS.slice(0, 3);
+    for (const client of clients) {
+      const { data, attempt } = await youTubePlayer(videoId, client, lang, country, session);
+      attempts.push({ ...attempt, visitor: !!session.visitor, round });
+      if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
+      const format = pickAudioFormat(data?.streamingData, quality);
+      if (!format?.url?.startsWith('https://')) continue;
+      return {
+        stream: streamPayload(format, Number(data.videoDetails?.lengthSeconds) || null, client.clientName),
+        attempts,
+      };
+    }
+    if (round < 2) await pause(250 * (round + 1));
+  }
+  const fallback = await publicYouTubeStream(videoId, quality, attempts);
+  return { stream: fallback, attempts };
 }
 
 async function youTubeStream(request, params) {
@@ -270,26 +456,19 @@ async function youTubeStream(request, params) {
   const lang = /^[a-z]{2}(-[A-Z]{2})?$/.test(body.hl || params.get('hl') || '') ? body.hl || params.get('hl') : 'en';
   const country = /^[A-Z]{2}$/.test(body.gl || params.get('gl') || '') ? body.gl || params.get('gl') : request.cf?.country || 'US';
   const quality = body.quality || params.get('quality') || 'AUTO';
-  const attempts = [];
-  for (let round = 0; round < 2; round++) {
-    const visitor = await youTubeVisitor(round > 0);
-    for (const client of YT_STREAM_CLIENTS) {
-      const { data, attempt } = await youTubePlayer(videoId, client, lang, country, visitor);
-      attempts.push({ ...attempt, visitor: !!visitor, round });
-      if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
-      const format = pickAudioFormat(data?.streamingData, quality);
-      if (!format?.url?.startsWith('https://')) continue;
-      return json({
-        url: format.url,
-        mime: format.mimeType.split(';')[0],
-        itag: format.itag,
-        kbps: Math.round((format.bitrate || 0) / 1000),
-        duration: Number(data.videoDetails?.lengthSeconds) || null,
-        client: client.clientName,
-      });
-    }
+  const key = `stream/${videoId}/${quality === 'LOW' ? 'LOW' : 'AUTO'}`;
+  const memory = streamMemory.get(key);
+  if (memory && Date.now() - memory.at < 25 * 60 * 1000) return json(memory.stream);
+  const cached = await cacheGet(key);
+  if (cached?.url?.startsWith('https://')) {
+    streamMemory.set(key, { stream: cached, at: Date.now() });
+    return json(cached);
   }
-  return json({ error: 'stream', attempts }, 502);
+  const { stream, attempts } = await resolveYouTubeStream(videoId, lang, country, quality);
+  if (!stream?.url?.startsWith('https://')) return json({ error: 'stream', attempts }, 502);
+  streamMemory.set(key, { stream, at: Date.now() });
+  await cachePut(key, stream, 1500);
+  return json(stream);
 }
 
 async function youTube(request, endpoint, params) {
@@ -300,27 +479,51 @@ async function youTube(request, endpoint, params) {
   const country = /^[A-Z]{2}$/.test(body.gl || '') ? body.gl : request.cf?.country || 'US';
   delete body.hl;
   delete body.gl;
-  const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10).replaceAll('-', '');
-  const clientVersion = `1.${day}.01.00`;
+  const cachePath = `catalogue/${endpoint}/${await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({ body, lang, country, q: params.toString() }))).then((buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''))}`;
+  const cached = await cacheGet(cachePath);
+  if (cached) return json(cached, 200, 60);
   const target = new URL(`https://music.youtube.com/youtubei/v1/${endpoint}`);
   target.searchParams.set('prettyPrint', 'false');
   for (const key of ['ctoken', 'continuation', 'type']) if (params.has(key)) target.searchParams.set(key, params.get(key));
-  const response = await fetch(target, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      origin: 'https://music.youtube.com',
-      referer: 'https://music.youtube.com/',
-      'user-agent': UA,
-      'x-youtube-client-name': '67',
-      'x-youtube-client-version': clientVersion,
-    },
-    body: JSON.stringify({ ...body, context: { client: { clientName: 'WEB_REMIX', clientVersion, hl: lang, gl: country }, user: {} } }),
-  });
-  return new Response(response.body, {
-    status: response.status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
+  let lastStatus = 502;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const session = await youTubeSession(attempt > 0);
+    const response = await fetch(target, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://music.youtube.com',
+        referer: 'https://music.youtube.com/',
+        'user-agent': UA,
+        'x-youtube-client-name': '67',
+        'x-youtube-client-version': YT_MUSIC_CLIENT_VERSION,
+        ...(session.visitor ? { 'x-goog-visitor-id': session.visitor } : {}),
+        ...(session.cookie ? { cookie: session.cookie } : {}),
+      },
+      body: JSON.stringify({
+        ...body,
+        context: {
+          client: {
+            clientName: 'WEB_REMIX',
+            clientVersion: YT_MUSIC_CLIENT_VERSION,
+            hl: lang,
+            gl: country,
+            ...(session.visitor ? { visitorData: session.visitor } : {}),
+          },
+          user: {},
+        },
+      }),
+    });
+    lastStatus = response.status;
+    const data = await response.json().catch(() => null);
+    if (response.ok && data) {
+      await cachePut(cachePath, data, 90);
+      return json(data, 200, 60);
+    }
+    if (response.status !== 403 && response.status !== 429 && response.status !== 502) break;
+    await pause(200 * (attempt + 1));
+  }
+  return json({ error: 'youtube', status: lastStatus }, lastStatus === 403 || lastStatus === 429 ? lastStatus : 502);
 }
 
 /* ---------- Spotify public links ---------- */
@@ -359,8 +562,9 @@ async function lyrics(params) {
 async function relay(request, value, hosts, maxAge, types) {
   const target = httpsUrl(value);
   if (!target || !onHost(target.host, hosts)) return json({ error: 'host' }, 400);
-  const headers = { 'user-agent': onHost(target.host, ['googlevideo.com']) ? YT_STREAM_CLIENTS[0].userAgent : UA };
-  if (onHost(target.host, ['googlevideo.com'])) {
+  const youtubeMedia = onHost(target.host, MEDIA_HOSTS.filter((host) => host !== 'sndcdn.com' && host !== 'soundcloud.cloud'));
+  const headers = { 'user-agent': youtubeMedia ? YT_STREAM_CLIENTS[0].userAgent : UA };
+  if (youtubeMedia) {
     headers.origin = 'https://www.youtube.com';
     headers.referer = 'https://www.youtube.com/';
   }
