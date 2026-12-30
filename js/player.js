@@ -30,7 +30,7 @@ let ticket = 0;
 let retried = false;
 let ready = null;
 
-const mediaProxy = (url) => (/(sndcdn\.com|soundcloud\.cloud)$/.test(new URL(url, location.href).host) ? API + '/api/media?u=' + encodeURIComponent(url) : url);
+const mediaProxy = (url) => (/(sndcdn\.com|soundcloud\.cloud|googlevideo\.com)$/.test(new URL(url, location.href).host) ? API + '/api/media?u=' + encodeURIComponent(url) : url);
 const nativeHls = () => audio.canPlayType('application/vnd.apple.mpegurl') !== '';
 let hlsLib = null;
 const loadHls = () =>
@@ -130,7 +130,7 @@ async function resolve(song, opts = {}) {
     } catch (error) {
       // Region-locked or preview-only: play the same recording from the other catalogue.
       const match = error.restricted || error.message === 'stream' ? await findRecording(song, 'yt').catch(() => null) : null;
-      if (match) return { kind: 'yt', id: match.id, label: 'YouTube Music', at: Date.now() };
+      if (match) return (await youTube.stream(match.id).catch(() => null)) || { kind: 'yt', id: match.id, label: 'YouTube Music', at: Date.now() };
       throw error;
     }
   }
@@ -138,15 +138,17 @@ async function resolve(song, opts = {}) {
     const match = await deadline(findRecording(song, 'sc'), 10000).catch(() => null);
     return match ? soundCloud.stream(match.id, opts).catch(() => null) : null;
   };
+  const viaYouTube = async (id) => (await youTube.stream(id).catch(() => null)) || { kind: 'yt', id, label: 'YouTube Music', at: Date.now() };
   if (song.src === 'yt') {
-    const hit = settings.matchYouTubeOnSoundCloud && !song.forceVideo ? await viaSoundCloud() : null;
-    return hit || { kind: 'yt', id: song.id, label: 'YouTube Music', at: Date.now() };
+    if (song.forceVideo) return { kind: 'yt', id: song.id, label: 'YouTube Music', at: Date.now() };
+    const hit = settings.matchYouTubeOnSoundCloud ? await viaSoundCloud() : null;
+    return hit || viaYouTube(song.id);
   }
   const hit = await viaSoundCloud();
   if (hit) return hit;
   const match = await findRecording(song, 'yt').catch(() => null);
   if (!match) throw new Error(t('x_no_match'));
-  return { kind: 'yt', id: match.id, label: 'YouTube Music', at: Date.now() };
+  return viaYouTube(match.id);
 }
 
 /* ---------- Transport ---------- */
@@ -630,12 +632,6 @@ on('video-mode', async (video) => {
   const song = current();
   const position = clock();
   song.forceVideo = video;
-  if (!video) {
-    const match = await findRecording(song, 'sc').catch(() => null);
-    if (current() !== song) return;
-    if (!match) return emit('toast', t('x_no_match'));
-    settings.matchYouTubeOnSoundCloud = true;
-  }
   ready = null;
   load({ position, play: P.playing, refresh: true });
 });

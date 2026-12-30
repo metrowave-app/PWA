@@ -25,7 +25,32 @@ const SC_PATHS = [
 ];
 const YT_ENDPOINTS = new Set(['search', 'browse', 'next', 'music/get_search_suggestions']);
 const IMAGE_HOSTS = ['sndcdn.com', 'ytimg.com', 'googleusercontent.com', 'ggpht.com', 'scdn.co', 'spotifycdn.com'];
-const MEDIA_HOSTS = ['sndcdn.com', 'soundcloud.cloud'];
+const MEDIA_HOSTS = ['sndcdn.com', 'soundcloud.cloud', 'googlevideo.com'];
+const YT_STREAM_CLIENTS = [
+  {
+    clientName: 'VISIONOS',
+    clientVersion: '1.02',
+    clientId: '101',
+    userAgent:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+    extra: { deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471' },
+  },
+  {
+    clientName: 'IOS',
+    clientVersion: '20.11.6',
+    clientId: '5',
+    userAgent: 'com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)',
+    extra: { deviceMake: 'Apple', deviceModel: 'iPhone10,4', osName: 'iOS', osVersion: '16.7.7.20H330' },
+  },
+  {
+    clientName: 'ANDROID_VR',
+    clientVersion: '1.65.10',
+    clientId: '28',
+    userAgent:
+      'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+    extra: { deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32, osName: 'Android', osVersion: '12L' },
+  },
+];
 const TOKEN = /^[A-Za-z0-9._~+/=-]{16,4096}$/;
 
 /** Other sites that may use this server, such as the copy in /pwa on the MetroWave website. */
@@ -55,6 +80,10 @@ function httpsUrl(value) {
 /** Only pages of this deployment and the sites in ORIGINS may use the relay. */
 function allowed(request, url) {
   if (ORIGINS.includes(request.headers.get('origin'))) return true;
+  try {
+    const referer = request.headers.get('referer');
+    if (referer && ORIGINS.includes(new URL(referer).origin)) return true;
+  } catch {}
   const fetchSite = request.headers.get('sec-fetch-site');
   if (fetchSite) return fetchSite === 'same-origin';
   const from = request.headers.get('origin') || request.headers.get('referer');
@@ -142,7 +171,89 @@ async function expandShortLink(value) {
   return json({ url: `https://soundcloud.com${current.pathname}` });
 }
 
-/* ---------- YouTube Music (catalogue only, playback uses the official player) ---------- */
+/* ---------- YouTube Music (catalogue + InnerTube stream resolution) ---------- */
+
+let visitorPromise = null;
+function youTubeVisitor() {
+  if (!visitorPromise) {
+    visitorPromise = fetch('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'user-agent': UA },
+      body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20260623.01.00', hl: 'en', gl: 'US' } } }),
+    })
+      .then((response) => response.json())
+      .then((data) => data?.responseContext?.visitorData || '')
+      .catch(() => '');
+    visitorPromise.then((value) => {
+      if (!value) visitorPromise = null;
+    });
+  }
+  return visitorPromise;
+}
+
+function pickAudioFormat(streamingData, quality) {
+  const formats = [...(streamingData?.adaptiveFormats || []), ...(streamingData?.formats || [])].filter(
+    (format) => format?.url && /^audio\//.test(format.mimeType || '') && !format.signatureCipher && !format.cipher,
+  );
+  if (!formats.length) return null;
+  const mp4 = formats.filter((format) => /mp4|mp4a|aac/i.test(format.mimeType));
+  const pool = mp4.length ? mp4 : formats;
+  pool.sort((a, b) => (quality === 'LOW' ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0)));
+  return pool[0];
+}
+
+async function youTubePlayer(videoId, client, lang, country, visitor) {
+  const body = {
+    context: { client: { clientName: client.clientName, clientVersion: client.clientVersion, hl: lang, gl: country, visitorData: visitor, ...client.extra } },
+    videoId,
+    contentCheckOk: true,
+    racyCheckOk: true,
+  };
+  const headers = {
+    'content-type': 'application/json',
+    'user-agent': client.userAgent,
+    'x-youtube-client-name': client.clientId,
+    'x-youtube-client-version': client.clientVersion,
+    ...(visitor ? { 'x-goog-visitor-id': visitor } : {}),
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (response.status === 403 && attempt === 0) continue;
+    if (!response.ok) return null;
+    return response.json().catch(() => null);
+  }
+  return null;
+}
+
+async function youTubeStream(request, params) {
+  if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'method' }, 405);
+  const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+  const videoId = body.videoId || params.get('id') || '';
+  if (!/^[\w-]{11}$/.test(videoId)) return json({ error: 'id' }, 400);
+  const lang = /^[a-z]{2}(-[A-Z]{2})?$/.test(body.hl || params.get('hl') || '') ? body.hl || params.get('hl') : 'en';
+  const country = /^[A-Z]{2}$/.test(body.gl || params.get('gl') || '') ? body.gl || params.get('gl') : request.cf?.country || 'US';
+  const quality = body.quality || params.get('quality') || 'AUTO';
+  const visitor = await youTubeVisitor();
+  for (const client of YT_STREAM_CLIENTS) {
+    const data = await youTubePlayer(videoId, client, lang, country, visitor).catch(() => null);
+    if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
+    const format = pickAudioFormat(data?.streamingData, quality);
+    if (!format?.url?.startsWith('https://')) continue;
+    return json({
+      url: format.url,
+      mime: format.mimeType.split(';')[0],
+      itag: format.itag,
+      kbps: Math.round((format.bitrate || 0) / 1000),
+      duration: Number(data.videoDetails?.lengthSeconds) || null,
+      client: client.clientName,
+    });
+  }
+  return json({ error: 'stream' }, 502);
+}
 
 async function youTube(request, endpoint, params) {
   if (request.method !== 'POST' || !YT_ENDPOINTS.has(endpoint)) return json({ error: 'path' }, 404);
@@ -211,7 +322,11 @@ async function lyrics(params) {
 async function relay(request, value, hosts, maxAge, types) {
   const target = httpsUrl(value);
   if (!target || !onHost(target.host, hosts)) return json({ error: 'host' }, 400);
-  const headers = { 'user-agent': UA };
+  const headers = { 'user-agent': onHost(target.host, ['googlevideo.com']) ? YT_STREAM_CLIENTS[0].userAgent : UA };
+  if (onHost(target.host, ['googlevideo.com'])) {
+    headers.origin = 'https://www.youtube.com';
+    headers.referer = 'https://www.youtube.com/';
+  }
   const range = request.headers.get('range');
   if (range) headers.range = range;
   const response = await fetch(target, { headers });
@@ -246,6 +361,7 @@ async function api(request, url) {
   if (path.startsWith('sc-like/')) return soundCloudWrite(request, 'like', path.slice(8));
   if (path.startsWith('sc-follow/')) return soundCloudWrite(request, 'follow', path.slice(10));
   if (path.startsWith('sc/')) return soundCloud(request, path.slice(3), params);
+  if (path === 'yt/stream') return youTubeStream(request, params);
   if (path.startsWith('yt/')) return youTube(request, path.slice(3), params);
   if (path === 'spotify') return spotify(params);
   if (path === 'lyrics') return lyrics(params);
