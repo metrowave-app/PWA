@@ -50,6 +50,20 @@ const YT_STREAM_CLIENTS = [
       'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
     extra: { deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32, osName: 'Android', osVersion: '12L' },
   },
+  {
+    clientName: 'TVHTML5_SIMPLY',
+    clientVersion: '1.0',
+    clientId: '74',
+    userAgent: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version',
+    extra: {},
+  },
+  {
+    clientName: 'WEB_EMBEDDED_PLAYER',
+    clientVersion: '1.20260206.01.00',
+    clientId: '56',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    extra: {},
+  },
 ];
 const TOKEN = /^[A-Za-z0-9._~+/=-]{16,4096}$/;
 
@@ -178,8 +192,13 @@ async function fetchYouTubeVisitor() {
   try {
     const response = await fetch('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'user-agent': UA },
-      body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20260623.01.00', hl: 'en', gl: 'US' } } }),
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': YT_STREAM_CLIENTS[0].userAgent,
+        'x-youtube-client-name': YT_STREAM_CLIENTS[0].clientId,
+        'x-youtube-client-version': YT_STREAM_CLIENTS[0].clientVersion,
+      },
+      body: JSON.stringify({ context: { client: { clientName: 'VISIONOS', clientVersion: '1.02', hl: 'en', gl: 'US', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471' } } }),
     });
     const data = await response.json().catch(() => null);
     if (data?.responseContext?.visitorData) return data.responseContext.visitorData;
