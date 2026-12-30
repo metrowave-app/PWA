@@ -402,11 +402,20 @@ export const youTube = {
   async stream(videoId) {
     const [hl, region] = (settings.contentLanguage === 'SYSTEM' ? navigator.language || locale : settings.contentLanguage).split('-');
     const gl = settings.contentCountry === 'SYSTEM' ? region?.toUpperCase() : settings.contentCountry;
-    const data = await getJson(`${API}/api/yt/stream`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ videoId, quality: settings.audioQuality, hl, ...(gl ? { gl } : {}) }),
-    });
+    let data = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        data = await getJson(`${API}/api/yt/stream`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ videoId, quality: settings.audioQuality, hl, ...(gl ? { gl } : {}) }),
+        });
+        if (data?.url?.startsWith('https://')) break;
+      } catch (error) {
+        if (attempt === 3) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+    }
     if (!data?.url?.startsWith('https://')) throw new Error('stream');
     return {
       kind: 'audio',

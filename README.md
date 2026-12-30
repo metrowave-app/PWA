@@ -11,7 +11,7 @@ There is no build step, no environment variables and no database. When connectin
 
 `_worker.js` is required: the browser cannot query the music services on its own. Plain static hosting (such as GitHub Pages) will show the interface, but no music.
 
-YouTube Music playback asks the worker for an InnerTube audio stream (`POST /api/yt/stream`) and then plays it through `/api/media`, because the stream addresses are tied to the server that requested them. Video mode still uses the official YouTube embed.
+YouTube Music playback asks the worker for an InnerTube audio stream (`POST /api/yt/stream`) and then plays it through `/api/media`, because the stream addresses are tied to the server that requested them. The worker keeps a YouTube visitor session, retries challenged catalogue and player calls, caches a resolved stream for a short time, and only then tries public Piped or Invidious audio URLs. Video mode still uses the official YouTube embed.
 
 On an iPhone, open the site in Safari, then tap Share → Add to Home Screen.
 
@@ -36,10 +36,10 @@ The workflow in `.github/workflows/pages.yml` publishes the app to GitHub Pages 
 
 1. Deploy this repository to Cloudflare (`npx wrangler deploy`). Note the address, for example `https://pwa.your-account.workers.dev`.
 2. In the repository settings, under Pages, set the source to **GitHub Actions**.
-3. Under Settings → Secrets and variables → Actions → Variables, add `WORKER_URL` with the worker address, without a slash at the end.
+3. Under Settings → Secrets and variables → Actions → Variables, add `WORKER_URL` with the production worker address, for example `https://pwa-6qy.pages.dev`, without a slash at the end. Do not use a branch preview alias.
 4. Run the **GitHub Pages** workflow, or push to `main`.
 
-Without `WORKER_URL` the interface still loads, but music, search and lyrics cannot work. The worker allows requests from `https://metrowave-app.github.io` (see `ORIGINS` in `_worker.js`). After changing `_worker.js`, redeploy the Cloudflare project so GitHub Pages picks up stream resolution. If `/api/yt/stream` is missing, YouTube songs fall back to the official embed.
+If `WORKER_URL` is unset, the workflow uses `https://pwa-6qy.pages.dev`. The worker allows requests from `https://metrowave-app.github.io` (see `ORIGINS` in `_worker.js`). After changing `_worker.js`, redeploy the Cloudflare project so GitHub Pages picks up stream resolution. If `/api/yt/stream` is missing, YouTube songs fall back to the official embed. A failed stream response includes the InnerTube and fallback attempts so the 502 can be diagnosed.
 
 ## License
 
