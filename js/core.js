@@ -73,7 +73,7 @@ export const DEFAULTS = {
   lyricsTextSize: 36, lyricsLineSpacing: 1.3, lyricsClickToSeek: true, lyricsTextPosition: 'CENTER', lyricsAutoScroll: true,
   preferWordSyncedLyrics: false, lyricsProvider: 'AUTO',
   pauseListenHistory: false, pauseSearchHistory: false, hideRecentSearches: false, historyDuration: 30,
-  mobileMusicSearchSource: 'AUTO', slimNavBar: false, floatingNavBar: false, defaultOpenTab: 'HOME',
+  mobileMusicSearchSource: 'YOUTUBE_MUSIC', slimNavBar: false, floatingNavBar: false, defaultOpenTab: 'HOME',
   showLikedPlaylist: true, showDownloadedPlaylist: true, showTopPlaylist: true, libraryFilter: 'ALL', librarySort: 'RECENTLY_ADDED',
   libraryGrid: true, bitChordAddons: [], soundCloudSession: '', soundCloudProfile: null, listenBrainzToken: '', listenBrainzEnabled: false,
   listenBrainzUsername: '', listenBrainzUseNowPlaying: true, matchYouTubeOnSoundCloud: isIos, searchHistory: [], lyricsOffsets: {},
