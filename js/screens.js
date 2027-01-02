@@ -6,7 +6,7 @@ import { row, card, carousel, songGrid, sectionTitle, chips, sentinel, artwork, 
 
 /* ---------- Top bars ---------- */
 export const topBar = (title, { back = true, actions = [], big } = {}) => h('header.top-bar', { class: big ? 'big' : '' }, back && iconBtn('Default.ArrowBack', t('back'), () => history.back()), typeof title === 'string' ? h('h1.title-l.ell', {}, title) : title, h('span.grow'), actions);
-const SOURCES = [['AUTO', 'automatic', 'Outlined.AutoAwesome'], ['YOUTUBE_MUSIC', 'import_source_youtube_music', 'Brand.YouTubeMusic'], ['SPOTIFY', 'import_provider_spotify', 'Brand.Spotify'], ['SOUNDCLOUD', 'music_search_source_soundcloud', 'Brand.SoundCloud']];
+const SOURCES = [['YOUTUBE_MUSIC', 'import_source_youtube_music', 'Brand.YouTubeMusic'], ['SOUNDCLOUD', 'music_search_source_soundcloud', 'Brand.SoundCloud'], ['AUTO', 'automatic', 'Outlined.AutoAwesome'], ['SPOTIFY', 'import_provider_spotify', 'Brand.Spotify']];
 function sourceMenu(small) {
   const el = h('button.source-btn', { type: 'button', 'aria-haspopup': 'menu' });
   const sync = () => {
@@ -150,19 +150,20 @@ export function home() {
     const useYt = source !== 'SOUNDCLOUD', useSc = source !== 'YOUTUBE_MUSIC' && !chip;
     const [scPage, ytPage] = await Promise.all([useSc ? soundCloud.home().catch((e) => e) : null, useYt ? youTube.home(null, chip).catch((e) => e) : null]);
     if (my !== run) return;
-    const good = [scPage, ytPage].filter((p) => p && !(p instanceof Error));
+    const good = [ytPage, scPage].filter((p) => p && !(p instanceof Error));
     if (!good.length) return remote.replaceChildren(failed(load));
     remote.replaceChildren();
+    const tabs = ytPage?.chips?.length ? ytPage.chips : null;
+    if (tabs && useYt) remote.append(chips(tabs.map((c) => [c.params, c.title]), chip, (v) => ((chip = v && !tabs.find((c) => c.params === v)?.selected ? v : null), load())));
+    const paint = (list) => (sections.push(...list), list.map(shelfView).filter(Boolean));
+    let next = { sc: scPage?.next, yt: ytPage?.next };
+    if (ytPage && !(ytPage instanceof Error)) remote.append(...paint(ytPage.sections));
     if (settings.soundCloudSession && useSc) {
       const box = h('div');
       remote.append(box);
       scAccount.likes().then(({ items }) => items.length && box.append(shelfView({ title: `SoundCloud: ${t('liked_songs')}`, items, open: () => go({ name: 'auto', id: 'sclikes' }) }) || '')).catch(() => {});
     }
-    const tabs = ytPage?.chips?.length ? ytPage.chips : null;
-    if (tabs && useYt) remote.prepend(chips(tabs.map((c) => [c.params, c.title]), chip, (v) => ((chip = v && !tabs.find((c) => c.params === v)?.selected ? v : null), load())));
-    const paint = (list) => (sections.push(...list), list.map(shelfView).filter(Boolean));
-    let next = { sc: scPage?.next, yt: ytPage?.next };
-    remote.append(...paint(good.flatMap((p) => p.sections)));
+    if (scPage && !(scPage instanceof Error)) remote.append(...paint(scPage.sections));
     paintLocal();
     fab.hidden = false;
     const end = sentinel(async () => {
@@ -265,7 +266,7 @@ export function search({ q } = {}) {
     if (!settings.pauseSearchHistory && !/^https?:/.test(value)) settings.searchHistory = [value, ...settings.searchHistory.filter((x) => x !== value)].slice(0, 10);
     results();
   }
-  const catalogues = () => ({ AUTO: ['sc', 'yt'], SOUNDCLOUD: ['sc'], YOUTUBE_MUSIC: ['yt'], SPOTIFY: [] })[settings.mobileMusicSearchSource];
+  const catalogues = () => ({ AUTO: ['yt', 'sc'], SOUNDCLOUD: ['sc'], YOUTUBE_MUSIC: ['yt'], SPOTIFY: [] })[settings.mobileMusicSearchSource];
   async function results() {
     const my = ++run, value = submitted;
     body.replaceChildren(h('div.center', {}, spinner()));
